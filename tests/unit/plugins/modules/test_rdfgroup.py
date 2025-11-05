@@ -124,3 +124,36 @@ class TestInfo(PowerMaxUnitBase):
         )
         rdfgroup_module_mock.get_rdf_group_details(1)
         assert MockRDFGroupApi.get_exception_response('get_rdf_group_details') in rdfgroup_module_mock.module.fail_json.call_args[1]['msg']
+
+    def test_get_rdfgroup_with_volumes(self, rdfgroup_module_mock):
+        self.get_module_args.update({'rdfgroup_number': 1, 'vol_name': None})
+        rdfgroup_module_mock.module.params = self.get_module_args
+        rdfgroup_module_mock.replication.get_rdf_group_volume_list = MagicMock(
+            return_value=MockRDFGroupApi.RDF_GROUP_VOLUME_LIST
+        )
+        rdfgroup_module_mock.perform_module_operation()
+        rdfgroup_module_mock.replication.get_rdf_group_volume_list.assert_called()
+        assert rdfgroup_module_mock.module.exit_json.call_args[1]['changed'] is False
+
+    def test_get_multiple_rdfgroups(self, rdfgroup_module_mock):
+        self.get_module_args.update({'rdfgroup_number': None, 'vol_name': None})
+        rdfgroup_module_mock.module.params = self.get_module_args
+        rdfgroup_module_mock.replication.get_rdf_group_list = MagicMock(
+            return_value=[1, 2, 3]
+        )
+        rdfgroup_module_mock.replication.get_rdf_group = MagicMock(
+            return_value=MockRDFGroupApi.RDF_GROUP_DETAILS
+        )
+        rdfgroup_module_mock.perform_module_operation()
+        assert rdfgroup_module_mock.replication.get_rdf_group.call_count == 3
+        assert rdfgroup_module_mock.module.exit_json.call_args[1]['changed'] is False
+
+    def test_get_rdfgroup_volumes_details(self, rdfgroup_module_mock):
+        self.get_module_args.update({'rdfgroup_number': 1, 'vol_name': 'test_vol'})
+        rdfgroup_module_mock.module.params = self.get_module_args
+        rdfgroup_module_mock.replication.get_rdf_group_volume = MagicMock(
+            return_value=MockRDFGroupApi.RDF_GROUP_VOLUME_DETAILS
+        )
+        rdfgroup_module_mock.perform_module_operation()
+        rdfgroup_module_mock.replication.get_rdf_group_volume.assert_called()
+        assert rdfgroup_module_mock.module.exit_json.call_args[1]['changed'] is False

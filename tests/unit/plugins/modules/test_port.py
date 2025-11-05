@@ -75,3 +75,36 @@ class TestPort(PowerMaxUnitBase):
         utils.close_connection = MagicMock(
             side_effect=MockApiException)
         self.capture_fail_json_method(msg, powermax_module_mock, 'show_error_exit', msg)
+
+    def test_get_port_fc_type(self, powermax_module_mock):
+        self.port_args.update({'director_id': 'FA-1D', 'port_id': '5'})
+        powermax_module_mock.module.params = self.port_args
+        fc_port_details = MockPortApi.PORT_DETAILS.copy()
+        fc_port_details['type'] = 'FibreChannel'
+        powermax_module_mock.provisioning.get_port = MagicMock(return_value=fc_port_details)
+        powermax_module_mock.perform_module_operation()
+        powermax_module_mock.provisioning.get_port.assert_called()
+        assert powermax_module_mock.module.exit_json.call_args[1]['changed'] is False
+
+    def test_get_port_iscsi_type(self, powermax_module_mock):
+        self.port_args.update({'director_id': 'SE-1E', 'port_id': '0'})
+        powermax_module_mock.module.params = self.port_args
+        iscsi_port_details = MockPortApi.PORT_DETAILS.copy()
+        iscsi_port_details['type'] = 'iSCSI'
+        powermax_module_mock.provisioning.get_port = MagicMock(return_value=iscsi_port_details)
+        powermax_module_mock.perform_module_operation()
+        powermax_module_mock.provisioning.get_port.assert_called()
+        assert powermax_module_mock.module.exit_json.call_args[1]['changed'] is False
+
+    def test_get_multiple_ports(self, powermax_module_mock):
+        self.port_args.update({'director_id': 'FA-1D', 'port_id': None})
+        powermax_module_mock.module.params = self.port_args
+        powermax_module_mock.provisioning.get_director_port_list = MagicMock(
+            return_value=['1', '2', '3', '4']
+        )
+        powermax_module_mock.provisioning.get_port = MagicMock(
+            return_value=MockPortApi.PORT_DETAILS
+        )
+        powermax_module_mock.perform_module_operation()
+        assert powermax_module_mock.provisioning.get_director_port_list.call_count == 1
+        assert powermax_module_mock.module.exit_json.call_args[1]['changed'] is False
