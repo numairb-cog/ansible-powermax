@@ -88,3 +88,51 @@ class TestJob(PowerMaxUnitBase):
         utils.close_connection = MagicMock(
             side_effect=MockApiException)
         self.capture_fail_json_method(msg, powermax_module_mock, 'show_error_exit', msg)
+
+    def test_get_job_running(self, powermax_module_mock):
+        self.job_args.update({
+            "state": "present",
+            "job_id": "100000000"
+        })
+        powermax_module_mock.module.params = self.job_args
+        job_details = {
+            "jobId": "100000000",
+            "status": "RUNNING",
+            "name": "Test Job"
+        }
+        powermax_module_mock.common.get_job_by_id = MagicMock(return_value=job_details)
+        powermax_module_mock.perform_module_operation()
+        assert powermax_module_mock.module.exit_json.call_args[1]['changed'] is False
+        assert powermax_module_mock.module.exit_json.call_args[1]['Job_details']['status'] == "RUNNING"
+
+    def test_get_job_completed(self, powermax_module_mock):
+        self.job_args.update({
+            "state": "present",
+            "job_id": "100000000"
+        })
+        powermax_module_mock.module.params = self.job_args
+        job_details = {
+            "jobId": "100000000",
+            "status": "SUCCEEDED",
+            "name": "Test Job"
+        }
+        powermax_module_mock.common.get_job_by_id = MagicMock(return_value=job_details)
+        powermax_module_mock.perform_module_operation()
+        assert powermax_module_mock.module.exit_json.call_args[1]['changed'] is False
+        assert powermax_module_mock.module.exit_json.call_args[1]['Job_details']['status'] == "SUCCEEDED"
+
+    def test_get_job_failed(self, powermax_module_mock):
+        self.job_args.update({
+            "state": "present",
+            "job_id": "100000000"
+        })
+        powermax_module_mock.module.params = self.job_args
+        job_details = {
+            "jobId": "100000000",
+            "status": "FAILED",
+            "name": "Test Job"
+        }
+        powermax_module_mock.common.get_job_by_id = MagicMock(return_value=job_details)
+        powermax_module_mock.perform_module_operation()
+        assert powermax_module_mock.module.exit_json.call_args[1]['changed'] is False
+        assert powermax_module_mock.module.exit_json.call_args[1]['Job_details']['status'] == "FAILED"

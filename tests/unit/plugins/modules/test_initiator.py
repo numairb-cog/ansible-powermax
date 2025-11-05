@@ -104,3 +104,49 @@ class TestPowerMaxInitiator():
         initiator_module_mock.perform_module_operation()
         assert MockInitiatorApi.get_invalid_state_msg() in \
             initiator_module_mock.module.fail_json.call_args[1]['msg']
+
+    def test_get_initiator_with_flags(self, initiator_module_mock):
+        self.initiator_args.update({'initiator_id': '1000000000000001'})
+        initiator_module_mock.module.params = self.initiator_args
+        initiator_details_with_flags = MockInitiatorApi.get_initiator_details().copy()
+        initiator_details_with_flags['enabled_flags'] = ['SCSI_3', 'SPC2_Protocol_Version']
+        initiator_module_mock.provisioning.get_initiator = MagicMock(
+            return_value=initiator_details_with_flags
+        )
+        initiator_module_mock.perform_module_operation()
+        assert initiator_module_mock.module.exit_json.call_args[1]['changed'] is False
+        assert 'enabled_flags' in initiator_module_mock.module.exit_json.call_args[1]['initiator_details']
+
+    def test_modify_initiator_fc(self, initiator_module_mock):
+        self.initiator_args.update({
+            'initiator_id': '1000000000000001',
+            'new_alias': {'new_node_name': 'fc_node', 'new_port_name': 'fc_port'}
+        })
+        initiator_module_mock.module.params = self.initiator_args
+        fc_initiator_details = MockInitiatorApi.get_initiator_details().copy()
+        fc_initiator_details['type'] = 'Fibre'
+        initiator_module_mock.provisioning.get_initiator = MagicMock(
+            return_value=fc_initiator_details
+        )
+        initiator_module_mock.provisioning.modify_initiator = MagicMock(return_value=True)
+        initiator_module_mock.perform_module_operation()
+        assert initiator_module_mock.module.exit_json.call_args[1]['changed'] is True
+
+    def test_modify_initiator_iscsi(self, initiator_module_mock):
+        self.initiator_args.update({
+            'initiator_id': 'iqn.1991-05.com.example:host1',
+            'new_alias': {'new_node_name': 'iscsi_node', 'new_port_name': 'iscsi_port'}
+        })
+        initiator_module_mock.module.params = self.initiator_args
+        iscsi_initiator_details = MockInitiatorApi.get_initiator_details().copy()
+        iscsi_initiator_details['type'] = 'iSCSI'
+        iscsi_initiator_details['initiatorId'] = 'iqn.1991-05.com.example:host1'
+        initiator_module_mock.provisioning.get_initiator_list = MagicMock(
+            return_value=[iscsi_initiator_details['initiatorId']]
+        )
+        initiator_module_mock.provisioning.get_initiator = MagicMock(
+            return_value=iscsi_initiator_details
+        )
+        initiator_module_mock.provisioning.modify_initiator = MagicMock(return_value=True)
+        initiator_module_mock.perform_module_operation()
+        assert initiator_module_mock.module.exit_json.call_args[1]['changed'] is True
