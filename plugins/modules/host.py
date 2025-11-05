@@ -440,6 +440,9 @@ class Host(object):
         '''
         Create host with given initiators and host_flags
         '''
+        if initiators:
+            self.validate_initiators_exist(initiators)
+
         received_host_flags = self.module.params['host_flags']
         host_type = self.module.params['host_type']
 
@@ -658,6 +661,25 @@ class Host(object):
             else:
                 self.result['host_details'] = self.get_host(
                     self.module.params['host_name'])
+
+    def validate_initiators_exist(self, initiators):
+        '''
+        Validate that all initiators exist in the array before host creation
+        '''
+        if not initiators:
+            return True
+
+        for initiator in initiators:
+            try:
+                params = {"initiator_id": initiator}
+                result = self.provisioning.get_initiator_list(params)
+                if not result:
+                    error_msg = 'Initiator %s does not exist in the array' % initiator
+                    self.show_error_exit(msg=error_msg)
+            except Exception as e:
+                error_msg = 'Initiator validation failed for %s: %s' % (initiator, str(e))
+                self.show_error_exit(msg=error_msg)
+        return True
 
     def get_initiator_id(self, alias):
         '''
