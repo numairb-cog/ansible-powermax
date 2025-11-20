@@ -464,6 +464,21 @@ class Host(object):
             return True
 
         except Exception as e:
+            if not self.module.check_mode:
+                try:
+                    host = self.get_host(host_name)
+                    if host and ('initiator' not in host or
+                                 not host['initiator'] or
+                                 len(host['initiator']) == 0):
+                        LOG.warning('Empty host %s was created despite error. '
+                                    'Deleting it to maintain consistency.',
+                                    host_name)
+                        self.provisioning.delete_host(host_name)
+                        LOG.info('Successfully deleted empty host %s',
+                                 host_name)
+                except Exception as cleanup_error:
+                    LOG.error('Failed to cleanup empty host %s: %s',
+                              host_name, str(cleanup_error))
             errorMsg = ('Create host %s failed with error %s'
                         % (host_name, str(e)))
             self.show_error_exit(msg=errorMsg)
