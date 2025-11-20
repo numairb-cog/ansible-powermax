@@ -30,6 +30,9 @@ from ansible_collections.dellemc.powermax.tests.unit.plugins.module_utils.mock_a
 from ansible_collections.dellemc.powermax.tests.unit.plugins.module_utils.shared_library.powermax_unit_base import (
     PowerMaxUnitBase,
 )
+from ansible_collections.dellemc.powermax.tests.unit.plugins.module_utils.shared_library.fail_json import (
+    FailJsonException,
+)
 
 
 class TestHostGroup(PowerMaxUnitBase):
@@ -38,6 +41,10 @@ class TestHostGroup(PowerMaxUnitBase):
     @pytest.fixture
     def module_object(self):
         return HostGroup
+
+    @pytest.fixture
+    def host_group_response(self):
+        return MockHostGroupApi.HOST_GROUP_RESPONSE
 
     def test_hostgroup_init_check_failed(self, powermax_module_mock):
         with patch('ansible_collections.dellemc.powermax.plugins.modules.hostgroup.HAS_PYU4V', False):

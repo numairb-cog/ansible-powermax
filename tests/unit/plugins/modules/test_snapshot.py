@@ -27,6 +27,8 @@ from ansible_collections.dellemc.powermax.tests.unit.plugins.module_utils.mock_a
     import MockApiException
 from ansible_collections.dellemc.powermax.tests.unit.plugins.module_utils.shared_library.powermax_unit_base \
     import PowerMaxUnitBase
+from ansible_collections.dellemc.powermax.tests.unit.plugins.module_utils.shared_library.fail_json \
+    import FailJsonException
 
 
 class TestSnapshot(PowerMaxUnitBase):
@@ -61,73 +63,65 @@ class TestSnapshot(PowerMaxUnitBase):
                 powermax_module_mock.__init__()
                 assert powermax_module_mock.show_error_exit.call_count == 1
 
-    def test_create_snapshot_ttl_unit_days(self, snapshot_module_mock):
-        self.snapshot_args.update(
-            {'state': 'present',
-             'sg_name': MockSnapshotApi.SG_NAME,
-             'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
-             'snapshot_id': MockSnapshotApi.SNAPSHOT_ID,
-             'ttl': "2",
-             'ttl_unit': "days"})
-        snapshot_module_mock.module.params = self.snapshot_args
-        snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
-        SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
-        snapshot_module_mock.replication.create_storage_group_snapshot.assert_called()
-        assert snapshot_module_mock.module.exit_json.call_args[1]['changed'] is True
+    class TestCreate:
+        @pytest.mark.parametrize("ttl,ttl_unit", [
+            ("2", "days"),
+            ("2", "hours"),
+            ("None", "days"),
+        ])
+        def test_create_snapshot_with_ttl(self, snapshot_module_mock, ttl, ttl_unit):
+            snapshot_args = TestSnapshot.snapshot_args.copy()
+            snapshot_args.update({
+                'state': 'present',
+                'sg_name': MockSnapshotApi.SG_NAME,
+                'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
+                'snapshot_id': MockSnapshotApi.SNAPSHOT_ID,
+                'ttl': ttl,
+                'ttl_unit': ttl_unit
+            })
+            snapshot_module_mock.module.params = snapshot_args
+            snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
+            
+            SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
+            
+            snapshot_module_mock.replication.create_storage_group_snapshot.assert_called()
+            snapshot_module_mock.module.exit_json.assert_called_once()
+            call_kwargs = snapshot_module_mock.module.exit_json.call_args[1]
+            assert call_kwargs['changed'] is True
 
-    def test_create_snapshot_ttl_unit_hours(self, snapshot_module_mock):
-        self.snapshot_args.update(
-            {'state': 'present',
-             'sg_name': MockSnapshotApi.SG_NAME,
-             'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
-             'snapshot_id': MockSnapshotApi.SNAPSHOT_ID,
-             'ttl': "2",
-             'ttl_unit': "hours"})
-        snapshot_module_mock.module.params = self.snapshot_args
-        snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
-        SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
-        snapshot_module_mock.replication.create_storage_group_snapshot.assert_called()
-        assert snapshot_module_mock.module.exit_json.call_args[1]['changed'] is True
+        def test_create_snapshot_exception(self, snapshot_module_mock):
+            sg_id = MockSnapshotApi.SG_NAME
+            snap_name = MockSnapshotApi.SNAPSHOT_NAME
+            ttl = "2"
+            ttl_unit = "days"
+            snapshot_module_mock.replication.create_storage_group_snapshot = MagicMock(side_effect=MockApiException)
+            
+            with pytest.raises(FailJsonException) as exc_info:
+                snapshot_module_mock.create_sg_snapshot(sg_id, snap_name, ttl, ttl_unit)
+            
+            assert MockSnapshotApi.get_error_message('create_exception') in str(exc_info.value)
 
-    def test_create_snapshot_ttl_none(self, snapshot_module_mock):
-        self.snapshot_args.update(
-            {'state': 'present',
-             'sg_name': MockSnapshotApi.SG_NAME,
-             'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
-             'snapshot_id': MockSnapshotApi.SNAPSHOT_ID,
-             'ttl': "None",
-             'ttl_unit': "days"})
-        snapshot_module_mock.module.params = self.snapshot_args
-        snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
-        SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
-        snapshot_module_mock.replication.create_storage_group_snapshot.assert_called()
-        assert snapshot_module_mock.module.exit_json.call_args[1]['changed'] is True
-
-    def test_get_snapshot_by_generation(self, snapshot_module_mock):
-        self.snapshot_args.update(
-            {'state': 'present',
-             'sg_name': MockSnapshotApi.SG_NAME,
-             'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
-             'generation': 0
-             })
-        snapshot_module_mock.module.params = self.snapshot_args
-        snapshot_module_mock.replication.get_snapshot_generation_details = MagicMock(return_value=MockSnapshotApi.SNAPSHOT_DETAILS_1)
-        snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
-        SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
-        snapshot_module_mock.replication.get_snapshot_generation_details.assert_called()
-
-    def test_get_snapshot_by_id(self, snapshot_module_mock):
-        self.snapshot_args.update(
-            {'state': 'present',
-             'sg_name': MockSnapshotApi.SG_NAME,
-             'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
-             'snapshot_id': MockSnapshotApi.SNAPSHOT_ID
-             })
-        snapshot_module_mock.module.params = self.snapshot_args
-        snapshot_module_mock.replication.get_snapshot_snap_id_details = MagicMock(return_value=MockSnapshotApi.SNAPSHOT_DETAILS_1)
-        snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
-        SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
-        snapshot_module_mock.replication.get_snapshot_snap_id_details.assert_called()
+    class TestGet:
+        @pytest.mark.parametrize("identifier_type,identifier_value,expected_method", [
+            ("generation", 0, "get_snapshot_generation_details"),
+            ("snapshot_id", MockSnapshotApi.SNAPSHOT_ID, "get_snapshot_snap_id_details"),
+        ])
+        def test_get_snapshot(self, snapshot_module_mock, identifier_type, identifier_value, expected_method):
+            snapshot_args = TestSnapshot.snapshot_args.copy()
+            snapshot_args.update({
+                'state': 'present',
+                'sg_name': MockSnapshotApi.SG_NAME,
+                'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
+                identifier_type: identifier_value
+            })
+            snapshot_module_mock.module.params = snapshot_args
+            mock_method = MagicMock(return_value=MockSnapshotApi.SNAPSHOT_DETAILS_1)
+            setattr(snapshot_module_mock.replication, expected_method, mock_method)
+            snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
+            
+            SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
+            
+            mock_method.assert_called()
 
     def test_get_snapshot_by_name(self, snapshot_module_mock):
         self.snapshot_args.update(
@@ -159,46 +153,57 @@ class TestSnapshot(PowerMaxUnitBase):
         SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
         snapshot_module_mock.replication.get_storage_group_snapshot_generation_list.assert_called()
 
-    def test_rename_snapshot_by_id(self, snapshot_module_mock):
-        self.snapshot_args.update(
-            {'state': 'present',
-             'sg_name': MockSnapshotApi.SG_NAME,
-             'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
-             'snapshot_id': MockSnapshotApi.SNAPSHOT_ID,
-             'new_snapshot_name': "new_test_snapshot_name"
-             })
-        snapshot_module_mock.module.params = self.snapshot_args
-        snapshot_module_mock.replication.get_snapshot_snap_id_details = MagicMock(return_value=MockSnapshotApi.SNAPSHOT_DETAILS_1)
-        snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
-        SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
-        snapshot_module_mock.replication.modify_storage_group_snapshot_by_snap_id.assert_called()
+    class TestRename:
+        @pytest.mark.parametrize("identifier_type,identifier_value,expected_method,get_method", [
+            ("snapshot_id", MockSnapshotApi.SNAPSHOT_ID, "modify_storage_group_snapshot_by_snap_id", "get_snapshot_snap_id_details"),
+            ("generation", 0, "modify_storage_group_snapshot", "get_snapshot_generation_details"),
+        ])
+        def test_rename_snapshot(self, snapshot_module_mock, identifier_type, identifier_value, expected_method, get_method):
+            snapshot_args = TestSnapshot.snapshot_args.copy()
+            snapshot_args.update({
+                'state': 'present',
+                'sg_name': MockSnapshotApi.SG_NAME,
+                'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
+                identifier_type: identifier_value,
+                'new_snapshot_name': "new_test_snapshot_name"
+            })
+            snapshot_module_mock.module.params = snapshot_args
+            get_mock = MagicMock(return_value=MockSnapshotApi.SNAPSHOT_DETAILS_1)
+            setattr(snapshot_module_mock.replication, get_method, get_mock)
+            snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
+            
+            SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
+            
+            modify_mock = getattr(snapshot_module_mock.replication, expected_method)
+            modify_mock.assert_called()
 
-    def test_rename_snapshot_by_generation(self, snapshot_module_mock):
-        self.snapshot_args.update(
-            {'state': 'present',
-             'sg_name': MockSnapshotApi.SG_NAME,
-             'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
-             'generation': 0,
-             'new_snapshot_name': "new_test_snapshot_name"
-             })
-        snapshot_module_mock.module.params = self.snapshot_args
-        snapshot_module_mock.replication.get_snapshot_generation_details = MagicMock(return_value=MockSnapshotApi.SNAPSHOT_DETAILS_1)
-        snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
-        SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
-        snapshot_module_mock.replication.modify_storage_group_snapshot.assert_called()
+        def test_rename_snapshot_with_existing_name_idempotency(self, snapshot_module_mock):
+            snapshot_args = TestSnapshot.snapshot_args.copy()
+            snapshot_args.update({
+                'state': 'present',
+                'sg_name': MockSnapshotApi.SG_NAME,
+                'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
+                'generation': 0,
+                'new_snapshot_name': MockSnapshotApi.SNAPSHOT_NAME
+            })
+            snapshot_module_mock.module.params = snapshot_args
+            snapshot_module_mock.replication.get_snapshot_generation_details = MagicMock(return_value=MockSnapshotApi.SNAPSHOT_DETAILS_1)
+            snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
+            
+            SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
 
-    def test_rename_snapshot_with_existing_name_idempotency(self, snapshot_module_mock):
-        self.snapshot_args.update(
-            {'state': 'present',
-             'sg_name': MockSnapshotApi.SG_NAME,
-             'snapshot_name': MockSnapshotApi.SNAPSHOT_NAME,
-             'generation': 0,
-             'new_snapshot_name': MockSnapshotApi.SNAPSHOT_NAME
-             })
-        snapshot_module_mock.module.params = self.snapshot_args
-        snapshot_module_mock.replication.get_snapshot_generation_details = MagicMock(return_value=MockSnapshotApi.SNAPSHOT_DETAILS_1)
-        snapshot_module_mock.u4v_conn.set_array_id = MagicMock(return_value=None)
-        SnapshotHandler().handle(snapshot_module_mock, snapshot_module_mock.module.params)
+        def test_rename_snapshot_exception(self, snapshot_module_mock):
+            sg_id = MockSnapshotApi.SG_NAME
+            snap_name = MockSnapshotApi.SNAPSHOT_NAME
+            new_snap_name = "new_test_snapshot_name"
+            generation = 0
+            snap_id = MockSnapshotApi.SNAPSHOT_ID
+            snapshot_module_mock.replication.modify_storage_group_snapshot = MagicMock(side_effect=MockApiException)
+            
+            with pytest.raises(FailJsonException) as exc_info:
+                snapshot_module_mock.rename_sg_snapshot(sg_id, snap_name, new_snap_name, generation, snap_id)
+            
+            assert MockSnapshotApi.get_error_message('rename_exception') in str(exc_info.value)
 
     def test_link_snapshot_by_id(self, snapshot_module_mock):
         self.snapshot_args.update(
